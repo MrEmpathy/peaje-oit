@@ -32,7 +32,7 @@ sudo bash backend/instalar_servidor.sh
 ```
 
 Es una **instalación limpia** (borra contenedores y datos anteriores). Al final muestra, y guarda en
-`backend/datos_instalacion.txt`, la URL HTTPS para la app y el panel, las IPs, las claves de Mosquitto para cada
+`backend/datos_instalacion.txt`, la URL HTTPS para la app, cómo entrar al panel (sólo desde el servidor), las IPs, las claves de Mosquitto para cada
 ESP32 y dos usuarios de prueba (`admin@peaje.cl` administrador y `usuario@peaje.cl`) con sus contraseñas.
 Detalles, respaldos y migración desde otro servidor: [`backend/README.md`](backend/README.md).
 
@@ -148,7 +148,7 @@ de un [Cloudflare Quick Tunnel](https://developers.cloudflare.com/cloudflare-one
    ```bash
    cd backend && ./url_tunel.sh
    # API:   https://palabras-al-azar.trycloudflare.com/
-   # Panel: https://palabras-al-azar.trycloudflare.com/panel/
+   # El panel no se publica por el túnel: http://localhost:8000/panel/ desde el servidor
    ```
 
 2. En la app, en la pantalla de login: botón **Servidor** → pegar la URL → Guardar. No hace falta recompilar.

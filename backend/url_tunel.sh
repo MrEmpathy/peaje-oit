@@ -9,7 +9,7 @@ for i in $(seq 1 90); do
   URL=$(docker compose logs tunel 2>/dev/null | grep -oE 'https://[a-z0-9-]+\.trycloudflare\.com' | tail -1 || true)
   if [[ -n "$URL" ]]; then
     echo "API:   $URL/"
-    echo "Panel: $URL/panel/"
+    echo "(El panel no se publica por el túnel: http://localhost:8000/panel/ desde el servidor)"
     exit 0
   fi
   sleep 1

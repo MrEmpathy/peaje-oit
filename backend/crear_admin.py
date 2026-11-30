@@ -41,7 +41,7 @@ def main() -> int:
     if quitar:
         print(f"{nombre} ({correo}) ya no es administrador.")
     else:
-        print(f"{nombre} ({correo}) ahora es administrador. Entra al panel en la URL que muestra ./url_tunel.sh")
+        print(f"{nombre} ({correo}) ahora es administrador. Entra al panel desde el servidor: http://localhost:8000/panel/ (o con ssh -L 8000:127.0.0.1:8000)")
         if not usuario["activo"]:
             print("Atención: la cuenta está desactivada; no podrá entrar al panel hasta activarla.")
     return 0

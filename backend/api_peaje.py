@@ -9,7 +9,7 @@ import bcrypt
 import mysql.connector
 from fastapi import Depends, FastAPI, HTTPException, Query, Request, status
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import RedirectResponse
+from fastapi.responses import JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, EmailStr, Field
 from slowapi import Limiter, _rate_limit_exceeded_handler
@@ -25,6 +25,7 @@ from seguridad import (
 )
 from common import (
     NFC_TOKEN_TTL,
+    env_bool,
     TOKEN_NFC_BYTES,
     db_cursor,
     generar_token_nfc,
@@ -161,8 +162,31 @@ async def cabeceras_seguridad(request: Request, call_next):
     return respuesta
 
 
+# El panel (/panel) y su API (/admin) sólo se sirven a quien entra desde el propio servidor
+# (http://localhost:8000/panel/ o un túnel SSH), nunca por el túnel público de Cloudflare.
+# Cloudflare agrega siempre estas cabeceras en su red, así que una petición que pasó por el túnel
+# no puede ocultarlas. PANEL_SOLO_LOCAL=false en el .env vuelve a publicar el panel por el túnel.
+PANEL_SOLO_LOCAL = env_bool("PANEL_SOLO_LOCAL", True)
+CABECERAS_CLOUDFLARE = ("cf-ray", "cf-connecting-ip")
+
+
+def viene_por_tunel(request: Request) -> bool:
+    return any(c in request.headers for c in CABECERAS_CLOUDFLARE)
+
+
+@app.middleware("http")
+async def panel_solo_local(request: Request, call_next):
+    if (PANEL_SOLO_LOCAL and request.url.path.startswith(("/panel", "/admin"))
+            and viene_por_tunel(request)):
+        # 404 y no 403: desde internet el panel simplemente no existe
+        return JSONResponse(status_code=404, content={"detail": "Not Found"})
+    return await call_next(request)
+
+
 @app.get("/", include_in_schema=False)
-def inicio():
+def inicio(request: Request):
+    if PANEL_SOLO_LOCAL and viene_por_tunel(request):
+        return {"servicio": "API Peaje IoT"}
     return RedirectResponse("/panel/")
 
 # Una app Android nativa no necesita CORS; sólo se habilita si se configura CORS_ORIGINS.

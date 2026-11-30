@@ -181,3 +181,20 @@ def test_token_sin_jti_es_rechazado():
     u = nuevo_usuario()
     viejo = jwt.encode({"sub": str(u["id"]), "exp": 9999999999}, JWT_SECRET, algorithm=JWT_ALGORITHM)
     assert cliente.get("/usuario/saldo", headers=bearer(viejo)).status_code == 401
+
+
+TUNEL = {"cf-ray": "8f0000000000abcd-SCL", "cf-connecting-ip": "203.0.113.7"}
+
+
+def test_panel_no_se_sirve_por_el_tunel(admin):
+    # Desde el servidor (sin cabeceras de Cloudflare) el panel funciona
+    assert cliente.get("/panel/").status_code == 200
+    assert cliente.get("/admin/sesion", headers=bearer(admin["token"])).status_code == 200
+    # Por el túnel de Cloudflare el panel y su API no existen, aunque el token sea de administrador
+    assert cliente.get("/panel/", headers=TUNEL).status_code == 404
+    assert cliente.get("/panel/app.js", headers=TUNEL).status_code == 404
+    assert cliente.get("/admin/sesion", headers={**bearer(admin["token"]), **TUNEL}).status_code == 404
+    assert cliente.get("/", headers=TUNEL, follow_redirects=False).status_code == 200
+    # La API de la app sigue disponible por el túnel
+    assert cliente.get("/salud", headers=TUNEL).status_code == 200
+    assert cliente.post("/login", headers=TUNEL, json={"correo": admin["correo"], "password": PASSWORD}).status_code == 200

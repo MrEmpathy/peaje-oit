@@ -16,7 +16,7 @@ sudo bash backend/instalar_servidor.sh                       # una garita (garit
 elimina los contenedores y **todos los datos** de una instalación anterior (base de datos y MQTT) y vuelve a
 levantar todo. Al terminar muestra, y guarda en **`backend/datos_instalacion.txt`** (sólo legible por tu usuario):
 
-- la **URL HTTPS** para la app, el panel y la documentación de la API;
+- la **URL HTTPS** para la app y la documentación de la API, y cómo entrar al panel (sólo desde el servidor);
 - las **IPs** del servidor;
 - **dos usuarios de prueba** con contraseñas aleatorias: `admin@peaje.cl` (administrador) y `usuario@peaje.cl`
   (usuario con saldo de prueba $10.000);
@@ -30,7 +30,7 @@ levantar todo. Al terminar muestra, y guarda en **`backend/datos_instalacion.txt
 | `mosquitto` | `peaje_mqtt` | Broker MQTT en el puerto 1883 (red local, para los ESP32), con usuario/clave y ACL |
 | `api_fastapi` | `peaje_api` | API REST para la app Android y panel web de administración (sólo `127.0.0.1:8000`) |
 | `worker_mqtt` | `peaje_worker` | Procesa las lecturas de los ESP32 y cobra |
-| `tunel` | `peaje_tunel` | Cloudflare Quick Tunnel: publica la API por **HTTPS** en `https://<palabras>.trycloudflare.com` |
+| `tunel` | `peaje_tunel` | Cloudflare Quick Tunnel: publica la API de la app por **HTTPS** en `https://<palabras>.trycloudflare.com` (el panel no) |
 
 Todos usan `network_mode: host` y `restart: always`: arrancan solos al encender el servidor.
 
@@ -39,7 +39,7 @@ Todos usan `network_mode: host` y `restart: always`: arrancan solos al encender 
 | Script | Para qué |
 |---|---|
 | `sudo bash instalar_servidor.sh [garitas]` | Instalación limpia completa (**borra los datos anteriores**). Guarda el resumen en `datos_instalacion.txt` |
-| `./url_tunel.sh` | URL HTTPS actual de la API y del panel. **Cambia cada vez que se reinicia el túnel o el servidor** |
+| `./url_tunel.sh` | URL HTTPS actual de la API. **Cambia cada vez que se reinicia el túnel o el servidor** |
 | `sudo bash hacer_admin.sh correo [--quitar]` | Da o quita el rol de administrador del panel |
 | `sudo bash respaldar_bd.sh` | Respaldo comprimido de la base en `respaldos/` (guarda los 14 más recientes) |
 | `sudo bash actualizar.sh` | Actualiza el código conservando los datos: respaldo + `git pull` + reconstruir + migraciones |
@@ -184,7 +184,14 @@ Para vincular una tarjeta física, la app puede leer su UID con el propio NFC de
 
 ## Panel web de administración
 
-Página web servida por la misma API en **`https://<url-del-tunel>/panel/`** (`./url_tunel.sh`). Solo entran
+Página web servida por la misma API, **sólo accesible desde el propio servidor**:
+
+- en el servidor: **`http://localhost:8000/panel/`**
+- desde otro equipo, con un túnel SSH: `ssh -L 8000:127.0.0.1:8000 usuario@<ip-del-servidor>` y abrir
+  `http://localhost:8000/panel/` en ese equipo
+
+Por el túnel de Cloudflare, `/panel` y `/admin` responden `404` (se reconoce por las cabeceras `CF-Ray` /
+`CF-Connecting-IP` que Cloudflare agrega siempre). Para publicarlo igual: `PANEL_SOLO_LOCAL=false` en el `.env`. Solo entran
 cuentas con rol `ADMIN`.
 
 | Sección | Qué permite |
@@ -212,8 +219,8 @@ No existe ningún endpoint para hacerse administrador.
 - Los ajustes de saldo son transacciones atómicas (`FOR UPDATE`) y quedan en `ajustes_saldo`; el saldo
   nunca queda negativo. Saldo = recargas + ajustes − cobros aprobados.
 - Cada cambio queda en `auditoria_admin` dentro de la misma transacción.
-- El panel se publica por el túnel HTTPS de Cloudflare, así que es accesible desde internet: las cuentas de
-  administrador también tienen bloqueo tras 3 intentos y contraseña segura obligatoria.
+- El panel no es accesible desde internet (sólo localhost o túnel SSH). Además, las cuentas de administrador
+  tienen bloqueo tras 3 intentos y contraseña segura obligatoria.
 
 ### Endpoints `/admin` (requieren JWT de una cuenta ADMIN)
 

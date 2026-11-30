@@ -175,12 +175,11 @@ cat <<EOF
    IPs (red local):
 $(echo "$IPS" | awk '{printf "     %-12s %s\n", $1, $2}')
 
- APP ANDROID Y PANEL (HTTPS, Cloudflare Quick Tunnel)
+ APP ANDROID (HTTPS, Cloudflare Quick Tunnel)
 EOF
 if [[ -n "$URL" ]]; then
 cat <<EOF
    App -> login -> "Servidor":  $URL
-   Panel de administración:     ${URL}panel/
    Documentación de la API:     ${URL}docs
 EOF
 else
@@ -188,6 +187,11 @@ else
 fi
 cat <<EOF
    La URL cambia cada vez que se reinicia el servidor o el contenedor del túnel: ./url_tunel.sh
+
+ PANEL DE ADMINISTRACIÓN (no se publica por el túnel: sólo desde el servidor)
+   En el servidor:         http://localhost:8000/panel/
+   Desde otro equipo:      ssh -L 8000:127.0.0.1:8000 ${SUDO_USER:-usuario}@${IP:-<ip-del-servidor>}
+                           y luego abrir http://localhost:8000/panel/ en ese equipo
 
  USUARIOS DE PRUEBA (contraseñas nuevas en cada instalación)
    Administrador (app y panel):  $ADMIN_CORREO  /  $ADMIN_CLAVE
