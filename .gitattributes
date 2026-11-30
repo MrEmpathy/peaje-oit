@@ -1,0 +1,9 @@
+# Los scripts y archivos que se usan dentro de Linux/Docker deben tener fin de línea LF,
+# aunque el repositorio se clone en Windows (core.autocrlf=true).
+*.sh            text eol=lf
+*.sql           text eol=lf
+*.conf          text eol=lf
+*.yml           text eol=lf
+dockerfile      text eol=lf
+.env.example    text eol=lf
+*.ino           text eol=lf

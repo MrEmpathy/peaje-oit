@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Sólo HTTPS: la API se publica con un Cloudflare Quick Tunnel (https://<nombre>.trycloudflare.com).
+     Se bloquea todo tráfico HTTP sin cifrar y sólo se confía en las autoridades certificadoras del sistema
+     (no en certificados instalados por el usuario). -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="false">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>

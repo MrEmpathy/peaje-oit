@@ -1,0 +1,98 @@
+# Backend completo del Peaje IoT. Todo corre en Docker: base de datos, broker MQTT, API, worker y túnel HTTPS.
+# Instalación en un servidor nuevo:  sudo bash instalar_servidor.sh
+# Todos los servicios usan la red del host (network_mode: host) y se reinician solos al arrancar el servidor.
+
+services:
+  db:
+    image: mariadb:11.4
+    container_name: peaje_db
+    restart: always
+    network_mode: "host"
+    # Sólo escucha en 127.0.0.1: la base no es accesible desde la red.
+    command: ["--bind-address=127.0.0.1", "--port=${DB_PORT:-3306}", "--character-set-server=utf8mb4",
+              "--collation-server=utf8mb4_unicode_ci"]
+    environment:
+      MARIADB_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:?Falta DB_ROOT_PASSWORD en .env}
+      DB_NAME: ${DB_NAME:-peaje_iot}
+      DB_USER: ${DB_USER}
+      DB_PASSWORD: ${DB_PASSWORD}
+      TZ: ${TZ:-America/Santiago}
+    volumes:
+      - db_data:/var/lib/mysql
+      - ./db/schema.sql:/schema/schema.sql:ro
+      - ./db/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      # Por TCP: durante la inicialización el servidor temporal no abre la red, así que la API espera
+      # a que schema.sql esté cargado.
+      test: ["CMD-SHELL", "mariadb-admin ping --silent -h127.0.0.1 -P${DB_PORT:-3306} -uroot -p\"$$MARIADB_ROOT_PASSWORD\""]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 30s
+
+  mosquitto:
+    image: eclipse-mosquitto:2.0.20
+    container_name: peaje_mqtt
+    restart: always
+    network_mode: "host"
+    entrypoint: ["sh", "/mosquitto/entrypoint.sh"]
+    environment:
+      MQTT_WORKER_USER: ${MQTT_WORKER_USER}
+      MQTT_WORKER_PASSWORD: ${MQTT_WORKER_PASSWORD}
+      MQTT_DISPOSITIVOS: ${MQTT_DISPOSITIVOS}
+    volumes:
+      - ./mosquitto/entrypoint.sh:/mosquitto/entrypoint.sh:ro
+      - ./mosquitto/config:/mosquitto/config:ro
+      - mosquitto_data:/mosquitto/data
+
+  api_fastapi:
+    build: .
+    container_name: peaje_api
+    restart: always
+    network_mode: "host"
+    env_file:
+      - .env
+    # Sólo escucha en 127.0.0.1: desde fuera se entra únicamente por HTTPS a través del túnel de Cloudflare.
+    # --proxy-headers: toma la IP real del cliente y el esquema https de las cabeceras que agrega cloudflared
+    # (necesario para el límite de intentos por IP y la IP de la auditoría).
+    command: ["uvicorn", "api_peaje:app", "--host", "${API_HOST:-127.0.0.1}", "--port", "8000",
+              "--proxy-headers", "--forwarded-allow-ips", "127.0.0.1"]
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/salud', timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+
+  worker_mqtt:
+    build: .
+    container_name: peaje_worker
+    restart: always
+    network_mode: "host"
+    env_file:
+      - .env
+    command: ["python", "-u", "worker_mqtt.py"]
+    depends_on:
+      db:
+        condition: service_healthy
+      mosquitto:
+        condition: service_started
+
+  # HTTPS sin dominio propio ni cuenta: Cloudflare Quick Tunnel. Publica la API (y el panel) en
+  # https://<palabras>.trycloudflare.com con certificado válido. La URL cambia cada vez que se reinicia
+  # este contenedor: ver ./url_tunel.sh
+  tunel:
+    image: cloudflare/cloudflared:latest
+    container_name: peaje_tunel
+    restart: always
+    network_mode: "host"
+    command: ["tunnel", "--no-autoupdate", "--url", "http://127.0.0.1:8000"]
+    depends_on:
+      - api_fastapi
+
+volumes:
+  db_data:
+  mosquitto_data:
