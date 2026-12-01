@@ -227,6 +227,11 @@ class VehiculoRequest(BaseModel):
 
 class RecargaRequest(BaseModel):
     monto: Decimal = Field(gt=0, max_digits=12, decimal_places=2)
+    # UUID generado por la app. Si la misma recarga llega dos veces (la app la reenvía al volver la red
+    # porque no alcanzó a recibir la respuesta), se aplica una sola vez.
+    id_solicitud: Optional[str] = Field(
+        default=None, pattern=r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+    )
 
 
 class TarjetaRequest(BaseModel):
@@ -481,12 +486,35 @@ def recargar_saldo(datos: RecargaRequest, usuario_id: int = Depends(obtener_usua
         if not usuario["activo"]:
             raise HTTPException(status_code=403, detail="Usuario inactivo, no puede recargar")
 
+        id_solicitud = datos.id_solicitud.lower() if datos.id_solicitud else None
+        if id_solicitud:
+            # La fila del usuario ya está bloqueada, así que dos envíos simultáneos de la misma
+            # solicitud no pueden pasar ambos esta revisión (además hay un índice único).
+            cursor.execute(
+                "SELECT monto, saldo_anterior, saldo_nuevo FROM recargas WHERE usuario_id = %s AND id_solicitud = %s",
+                (usuario_id, id_solicitud),
+            )
+            previa = cursor.fetchone()
+            if previa:
+                conn.commit()
+                if previa["monto"] != datos.monto:
+                    raise HTTPException(status_code=409, detail="Esa solicitud de recarga ya se usó con otro monto")
+                return {
+                    "mensaje": "Esta recarga ya estaba registrada; no se volvió a aplicar",
+                    "saldo_anterior": float(previa["saldo_anterior"]),
+                    "monto_recargado": float(previa["monto"]),
+                    "saldo_actual": float(usuario["saldo"]),
+                    "id_solicitud": id_solicitud,
+                    "duplicada": True,
+                }
+
         saldo_anterior = usuario["saldo"]
         saldo_nuevo = saldo_anterior + datos.monto
         cursor.execute("UPDATE usuarios SET saldo = saldo + %s WHERE id = %s", (datos.monto, usuario_id))
         cursor.execute(
-            "INSERT INTO recargas (usuario_id, monto, saldo_anterior, saldo_nuevo) VALUES (%s, %s, %s, %s)",
-            (usuario_id, datos.monto, saldo_anterior, saldo_nuevo),
+            "INSERT INTO recargas (usuario_id, monto, saldo_anterior, saldo_nuevo, id_solicitud) "
+            "VALUES (%s, %s, %s, %s, %s)",
+            (usuario_id, datos.monto, saldo_anterior, saldo_nuevo, id_solicitud),
         )
         conn.commit()
 
@@ -495,6 +523,8 @@ def recargar_saldo(datos: RecargaRequest, usuario_id: int = Depends(obtener_usua
             "saldo_anterior": float(saldo_anterior),
             "monto_recargado": float(datos.monto),
             "saldo_actual": float(saldo_nuevo),
+            "id_solicitud": id_solicitud,
+            "duplicada": False,
         }
 
 

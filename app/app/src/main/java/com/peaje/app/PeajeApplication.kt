@@ -3,8 +3,10 @@ package com.peaje.app
 import android.app.Application
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import com.peaje.app.data.ColaRecargas
 import com.peaje.app.data.ConfigServidor
 import com.peaje.app.data.PeajeRepository
+import com.peaje.app.data.SincronizarRecargasWorker
 import com.peaje.app.data.SessionManager
 import com.peaje.app.data.remote.ApiClient
 import com.peaje.app.nfc.EstadoNfc
@@ -42,9 +44,14 @@ class PeajeApplication : Application() {
         deleteSharedPreferences("intentos_login")
         configServidor = ConfigServidor(this, BuildConfig.API_BASE_URL)
         val session = SessionManager(this)
+        val cola = ColaRecargas(session.almacenRecargas)
         repositorio = PeajeRepository(
             ApiClient.crear(servidor = { configServidor.url }, token = { session.token }),
             session,
+            cola,
+            programarSincronizacion = { SincronizarRecargasWorker.programar(this) },
         )
+        // Recargas que quedaron sin enviar en una ejecución anterior (se cerró la app sin conexión).
+        if (cola.pendientes.value.isNotEmpty()) SincronizarRecargasWorker.programar(this)
     }
 }

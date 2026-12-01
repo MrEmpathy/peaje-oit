@@ -10,7 +10,7 @@ sql_bd() { docker compose exec -T db sh -c 'mariadb -uroot -p"$MARIADB_ROOT_PASS
 
 # Aplica todas las migraciones. Son idempotentes: agregan lo que falte y no borran datos.
 migrar_bd() {
-  for m in db/migracion_admin.sql db/migracion_seguridad.sql; do
+  for m in db/migracion_admin.sql db/migracion_seguridad.sql db/migracion_recargas.sql; do
     sql_bd < "$m"
     echo "   OK: $m"
   done

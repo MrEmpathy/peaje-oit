@@ -48,8 +48,20 @@ class SessionManager(context: Context) {
         return runCatching { gson.fromJson(json, Usuario::class.java) }.getOrNull()
     }
 
+    /** Borra token, usuario y recargas pendientes: lo pendiente pertenece a la sesión que se cierra. */
     fun cerrarSesion() {
         prefs.edit { clear() }
+    }
+
+    /**
+     * Cola de recargas pendientes en el mismo archivo cifrado. Se escribe con commit (sincrónico) para que la
+     * recarga quede guardada en disco antes de intentar enviarla.
+     */
+    val almacenRecargas = object : AlmacenCola {
+        override fun leer(): String? = prefs.getString(KEY_RECARGAS, null)
+        override fun escribir(json: String?) {
+            prefs.edit(commit = true) { if (json == null) remove(KEY_RECARGAS) else putString(KEY_RECARGAS, json) }
+        }
     }
 
     /** Versiones anteriores guardaban el JWT en texto plano en "sesion_peaje": se mueve aquí y se borra. */
@@ -73,6 +85,7 @@ class SessionManager(context: Context) {
         const val ARCHIVO_SIN_CIFRAR = "sesion_peaje"
         const val KEY_TOKEN = "access_token"
         const val KEY_USUARIO = "usuario"
+        const val KEY_RECARGAS = "recargas_pendientes"
 
         fun abrirCifradas(context: Context): SharedPreferences {
             fun crear(): SharedPreferences {

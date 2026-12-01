@@ -6,6 +6,8 @@
 #    sudo bash backend/instalar_servidor.sh garita_norte,garita_sur
 #
 #  Cada ejecución deja el sistema como recién instalado:
+#   0. Trae la última versión del código (git pull) y, si el instalador cambió, se vuelve a ejecutar
+#      con la versión nueva. Para instalar sin actualizar:  sudo PEAJE_SIN_ACTUALIZAR=1 bash ...
 #   1. Instala Docker y Docker Compose si faltan (Ubuntu/Debian, Arch/CachyOS, Fedora...)
 #   2. Crea un backend/.env NUEVO desde .env.example, con claves aleatorias
 #   3. Elimina los contenedores y datos de una instalación anterior (base y MQTT incluidos)
@@ -15,7 +17,8 @@
 #  Todo lo que se muestra en pantalla queda también en backend/datos_instalacion.txt
 # =====================================================================
 set -euo pipefail
-cd "$(dirname "$(readlink -f "$0")")"
+INSTALADOR="$(readlink -f "$0")"
+cd "$(dirname "$INSTALADOR")"
 
 if [[ $EUID -ne 0 ]]; then
   echo "Ejecuta con sudo:  sudo bash $0 [garitas]"; exit 1
@@ -23,6 +26,35 @@ fi
 GARITAS="${1:-garita_norte}"
 if ! [[ "$GARITAS" =~ ^[a-z0-9_]{3,50}(,[a-z0-9_]{3,50})*$ ]]; then
   echo "Garitas inválidas: usa códigos en minúsculas separados por coma (ej. garita_norte,garita_sur)"; exit 1
+fi
+
+# ---------------------------------------------------------------------
+# 0. Código al día: una instalación limpia debe usar SIEMPRE la última versión del repositorio
+#    (esquema de la base, migraciones, API, worker y panel). Sólo si la carpeta es un clon de git.
+# git se ejecuta como el dueño del clon: como root, git rechaza un repositorio ajeno ("dubious ownership").
+dueno=$(stat -c %U ..)
+git_dueno() { if [[ "$dueno" == root ]]; then git -C .. "$@"; else sudo -u "$dueno" git -C .. "$@"; fi; }
+if [[ -z "${PEAJE_SIN_ACTUALIZAR:-}" ]] && command -v git >/dev/null \
+   && git_dueno rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+  echo "== 0/6 Actualizando el código (git pull) =="
+  antes=$(git_dueno rev-parse HEAD)
+  firma_instalador=$(sha256sum "$INSTALADOR")
+  if git_dueno pull --ff-only 2>&1 | sed 's/^/   /'; [[ ${PIPESTATUS[0]} -eq 0 ]]; then
+    despues=$(git_dueno rev-parse HEAD)
+    if [[ "$antes" == "$despues" ]]; then
+      echo "   Ya estaba en la última versión ($(git_dueno log -1 --format='%h %s'))"
+    else
+      echo "   Actualizado: ${antes:0:7} -> ${despues:0:7} ($(git_dueno log -1 --format='%s'))"
+    fi
+  else
+    echo "   AVISO: no se pudo actualizar (sin internet o con cambios locales en el repositorio)."
+    echo "   Se instala la versión que ya está en la carpeta: $(git_dueno log -1 --format='%h %s')"
+  fi
+  # Si el pull cambió este mismo instalador, se ejecuta la versión nueva desde el principio.
+  if [[ "$(sha256sum "$INSTALADOR")" != "$firma_instalador" ]]; then
+    echo "   El instalador cambió: se ejecuta la versión nueva"
+    exec env PEAJE_SIN_ACTUALIZAR=1 bash "$INSTALADOR" "$@"
+  fi
 fi
 
 # Todo lo que se muestra en pantalla se guarda también en el txt (sólo legible por su dueño: tiene claves).

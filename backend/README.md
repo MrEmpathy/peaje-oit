@@ -12,7 +12,9 @@ sudo bash backend/instalar_servidor.sh                       # una garita (garit
 # sudo bash backend/instalar_servidor.sh garita_norte,garita_sur   # varias garitas
 ```
 
-**Cada ejecución es una instalación limpia**: crea un `.env` nuevo desde `.env.example` con claves aleatorias,
+**Cada ejecución es una instalación limpia**: primero actualiza el código con `git pull` (si el instalador cambió, se
+vuelve a ejecutar con la versión nueva; si no hay internet o hay cambios locales, avisa e instala la versión de la
+carpeta; `sudo PEAJE_SIN_ACTUALIZAR=1 bash ...` omite este paso), crea un `.env` nuevo desde `.env.example` con claves aleatorias,
 elimina los contenedores y **todos los datos** de una instalación anterior (base de datos y MQTT) y vuelve a
 levantar todo. Al terminar muestra, y guarda en **`backend/datos_instalacion.txt`** (sólo legible por tu usuario):
 

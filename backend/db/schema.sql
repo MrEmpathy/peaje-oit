@@ -153,9 +153,12 @@ CREATE TABLE recargas (
     monto           DECIMAL(12,2)   NOT NULL,
     saldo_anterior  DECIMAL(12,2)   NOT NULL,
     saldo_nuevo     DECIMAL(12,2)   NOT NULL,
+    -- UUID que genera la app por cada recarga: si la reenvía (se cortó la red), no se aplica dos veces
+    id_solicitud    CHAR(36)        NULL,
     fecha_hora      DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (id),
     KEY idx_recargas_usuario_fecha (usuario_id, fecha_hora),
+    UNIQUE KEY uq_recargas_solicitud (usuario_id, id_solicitud),
     CONSTRAINT fk_recargas_usuario FOREIGN KEY (usuario_id)
         REFERENCES usuarios (id) ON DELETE CASCADE,
     CONSTRAINT ck_recargas_monto CHECK (monto > 0)

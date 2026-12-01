@@ -6,8 +6,13 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.peaje.app.data.PeajeRepository
+import com.peaje.app.data.RecargaPendiente
+import com.peaje.app.data.ResultadoRecarga
 import com.peaje.app.data.model.RecargaResponse
 import com.peaje.app.ui.formatearPesos
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 data class RecargaUiState(
@@ -16,6 +21,9 @@ data class RecargaUiState(
     val cargando: Boolean = false,
     val error: String? = null,
     val ultimaRecarga: RecargaResponse? = null,
+    /** La última recarga no se pudo enviar por falta de conexión y quedó guardada para reenviarse sola. */
+    val guardadaSinConexion: RecargaPendiente? = null,
+    val sincronizando: Boolean = false,
 ) {
     val monto: Long get() = montoTexto.toLongOrNull() ?: 0L
 }
@@ -25,9 +33,13 @@ class RecargaViewModel(private val repositorio: PeajeRepository) : ViewModel() {
     var uiState by mutableStateOf(RecargaUiState())
         private set
 
+    /** Recargas guardadas en el teléfono que esperan conexión. */
+    val pendientes: StateFlow<List<RecargaPendiente>> = repositorio.recargasPendientes
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
     fun onMontoChange(texto: String) {
         val digitos = texto.filter(Char::isDigit).trimStart('0').take(6)
-        uiState = uiState.copy(montoTexto = digitos, error = null, ultimaRecarga = null)
+        uiState = uiState.copy(montoTexto = digitos, error = null, ultimaRecarga = null, guardadaSinConexion = null)
     }
 
     fun seleccionarMonto(monto: Long) = onMontoChange(monto.toString())
@@ -45,11 +57,30 @@ class RecargaViewModel(private val repositorio: PeajeRepository) : ViewModel() {
             return
         }
 
-        uiState = uiState.copy(cargando = true, error = null, ultimaRecarga = null)
+        uiState = uiState.copy(cargando = true, error = null, ultimaRecarga = null, guardadaSinConexion = null)
         viewModelScope.launch {
             repositorio.recargar(monto)
-                .onSuccess { r -> uiState = RecargaUiState(ultimaRecarga = r) }
+                .onSuccess { r ->
+                    uiState = when (r) {
+                        is ResultadoRecarga.Aplicada -> RecargaUiState(ultimaRecarga = r.respuesta)
+                        is ResultadoRecarga.Pendiente -> RecargaUiState(guardadaSinConexion = r.recarga)
+                    }
+                }
                 .onFailure { e -> uiState = uiState.copy(cargando = false, error = e.message) }
+        }
+    }
+
+    /** Botón «Reintentar ahora»: envía las pendientes sin esperar al reenvío automático. */
+    fun reintentarPendientes() {
+        if (uiState.sincronizando) return
+        uiState = uiState.copy(sincronizando = true, error = null)
+        viewModelScope.launch {
+            val todoEnviado = repositorio.sincronizarPendientes()
+            uiState = uiState.copy(
+                sincronizando = false,
+                guardadaSinConexion = if (todoEnviado) null else uiState.guardadaSinConexion,
+                error = if (todoEnviado) null else "Todavía no hay conexión con el servidor. Se reintentará sola.",
+            )
         }
     }
 

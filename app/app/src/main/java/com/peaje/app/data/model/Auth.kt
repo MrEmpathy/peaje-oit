@@ -80,7 +80,11 @@ data class CambioPasswordRequest(
 )
 
 /** Cuerpo de POST /usuario/recargar (pesos enteros) */
-data class RecargaRequest(val monto: Long)
+/** [idSolicitud]: UUID de la recarga; si se reenvía, el servidor no la aplica dos veces. */
+data class RecargaRequest(
+    val monto: Long,
+    @SerializedName("id_solicitud") val idSolicitud: String? = null,
+)
 
 /** Respuesta de POST /usuario/token-nfc: token de un solo uso para entregar al lector por HCE. */
 data class TokenNfcResponse(
@@ -113,4 +117,6 @@ data class RecargaResponse(
     @SerializedName("saldo_anterior") val saldoAnterior: Double,
     @SerializedName("monto_recargado") val montoRecargado: Double,
     @SerializedName("saldo_actual") val saldoActual: Double,
+    /** true si el servidor ya tenía registrada esta recarga (reenvío) y no la volvió a aplicar. */
+    val duplicada: Boolean? = null,
 )

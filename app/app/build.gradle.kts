@@ -60,6 +60,7 @@ dependencies {
     implementation(libs.retrofit.converter.gson)
     implementation(libs.okhttp.logging)
     implementation(libs.security.crypto)  // EncryptedSharedPreferences para el JWT
+    implementation(libs.work.runtime.ktx)  // Reenvío de recargas pendientes al volver la conexión
 
     debugImplementation(libs.androidx.ui.tooling)
 

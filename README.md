@@ -31,7 +31,8 @@ git clone https://github.com/MrEmpathy/peaje-oit.git && cd peaje-oit
 sudo bash backend/instalar_servidor.sh
 ```
 
-Es una **instalación limpia** (borra contenedores y datos anteriores). Al final muestra, y guarda en
+Es una **instalación limpia**: primero trae la última versión del repositorio (`git pull`) y después borra
+contenedores y datos anteriores y crea todo de nuevo con el esquema y las migraciones actuales. Al final muestra, y guarda en
 `backend/datos_instalacion.txt`, la URL HTTPS para la app, cómo entrar al panel (sólo desde el servidor), las IPs, las claves de Mosquitto para cada
 ESP32 y dos usuarios de prueba (`admin@peaje.cl` administrador y `usuario@peaje.cl`) con sus contraseñas.
 Detalles, respaldos y migración desde otro servidor: [`backend/README.md`](backend/README.md).
@@ -177,3 +178,16 @@ la MAC se ve con `ip link` en el server). Así no hay que recompilar la app ni e
 |---|---|---|
 | Tarjeta física | RC522 o PN532 | Tarjeta vinculada a la cuenta (`POST /usuario/tarjetas`); se cobra por su UID |
 | Celular (NFC) | PN532 | En la app, tocar la tarjeta azul de Inicio y acercar el teléfono; se cobra con un token de un solo uso |
+
+## Sin conexión: recargas pendientes y sincronización
+
+| Acción | Si se corta internet |
+|---|---|
+| **Recarga** | Se guarda en el teléfono (archivo cifrado de la sesión) **antes** de enviarla. Si no hay conexión queda como *pendiente*, se ve en la pestaña Recargar y se envía sola cuando vuelve la red, aunque la app esté cerrada (WorkManager con restricción de red y reintentos con espera exponencial). También se reenvía al deslizar para actualizar o con *Reintentar ahora*. |
+| **Pago NFC** | No depende del internet del teléfono: el cobro lo hace la garita (ESP32 → MQTT → servidor). Con la hoja de pago abierta, el código de un solo uso sirve 5 min aunque el teléfono pierda la red; el resultado se muestra cuando vuelve la conexión. |
+
+Cada recarga lleva un UUID (`id_solicitud`). Si la app la reenvía porque no alcanzó a recibir la respuesta, el
+servidor la reconoce y **no la aplica dos veces** (`"duplicada": true`); si el mismo id llega con otro monto responde 409.
+Las recargas pendientes pertenecen a la sesión: se borran al cerrar sesión. En un servidor ya instalado, la columna
+nueva queda creada al reinstalar con `sudo bash backend/instalar_servidor.sh` (trae el código nuevo solo); para
+conservar los datos, usar `sudo bash backend/actualizar.sh`.
